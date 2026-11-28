@@ -54,6 +54,14 @@ section.collapsed .gbody, section.collapsed .gdesc { display: none; }
 .gcount { color: var(--muted); font-size: 12px; }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 8px 12px; border-top: 1px solid var(--line); align-items: start; border-left: 4px solid transparent; }
 .row.check { grid-template-columns: 26px 1fr auto; }
+/* Stacked rows (2026-11-28): long questions with long answers (decision forms) squeezed the label into a one-word column.
+   The question takes the full width and the answers wrap below it. Set "layout": "stacked", or it switches on by itself when the choices are long. */
+.row.stacked { grid-template-columns: 1fr; }
+.row.stacked .label { font-weight: 500; line-height: 1.45; }
+.row.stacked .right { justify-content: flex-start; }
+.row.stacked .seg { display: flex; flex-wrap: wrap; width: 100%; }
+.row.stacked .seg button { flex: 1 1 220px; text-align: left; padding: 7px 10px; font-size: 13.5px; border-top: 1px solid var(--line); }
+.row.stacked .seg button + button { border-left: 1px solid var(--line); }
 .row.hidden { display: none; }
 .row.hover { outline: 1px dashed var(--line); outline-offset: -2px; }
 .row input[type=checkbox] { width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--danger); cursor: pointer; }
@@ -190,6 +198,7 @@ function render() {
     if (F.input === "check") tools = `<button data-act="all">Tick all shown</button>`;
     if (hasSugg && F.input !== "text") tools = `<button data-act="sugg">Apply suggestions</button>` + tools;
     if (F.input !== "text") tools += `<button data-act="none">Clear</button>`;
+    if (g.items.length < 2) tools = ""; // 2026-11-28: a one-question group (decision forms) needs no bulk controls; the row has its own
     sec.innerHTML = `<div class="ghead"><span class="chev">▾</span><h2>${esc(g.name)}</h2><span class="gcount"></span><span class="gtools">${tools}</span></div>
       ${g.description ? `<div class="gdesc">${esc(g.description)}</div>` : ""}<div class="gbody"></div><div class="empty">Nothing matches the filter.</div>`;
     sec.querySelector(".ghead").addEventListener("click", e => { if (!e.target.closest(".gtools")) sec.classList.toggle("collapsed"); });
@@ -210,7 +219,8 @@ function suggChoice(it, g) { return it.suggested_choice || F.suggest_choice || (
 
 function rowEl(it, g) {
   const s = st(it.id), oc = OUTCOMES[it.id], ch = choicesOf(g);
-  const row = document.createElement("div"); row.className = "row" + (F.input === "check" ? " check" : ""); row.dataset.id = it.id;
+  const stacked = F.layout === "stacked" || (F.layout !== "inline" && F.input === "choice" && ch.reduce((n, c) => n + String(c.label || "").length, 0) > 70);
+  const row = document.createElement("div"); row.className = "row" + (F.input === "check" ? " check" : "") + (stacked ? " stacked" : ""); row.dataset.id = it.id;
   const chips = [];
   if (it.suggested) {
     const sc = F.input === "choice" ? ch.find(c => c.id === suggChoice(it, g)) : null;

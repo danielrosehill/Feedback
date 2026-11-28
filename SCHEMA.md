@@ -21,6 +21,8 @@ A form is answer options plus items. Answer options normally come from a templat
                                                        // shown, big; "when-chosen" = big box opens once answered/ticked
   "note_placeholder": "Why I like it",                 // hint in the note box (items file wins over the template)
   "suggest_choice": "remove",                          // what a bare suggestion recommends (default: first choice)
+  "layout": "stacked",                                 // stacked: question full width, choices wrap in a row below (auto when the
+                                                       // choices' labels total over 70 characters); "inline" forces the old side-by-side row
 
   "groups": [
     {
@@ -78,7 +80,7 @@ ships its own `page`).
 # form.json (templates/<name>/, library/<name>/)
 
 `name`, `description`, `use_for`, `title`, `instructions`, `input`, `choices`, `mark_label`,
-`suggest_choice`, `submit_hint`, plus:
+`suggest_choice`, `submit_hint`, `note_open`, `note_placeholder`, `layout`, plus:
 
 - `page`: a custom page file in the same folder.
 - Library entries also have `generator` (a command that writes items.json to `$OUT`),
@@ -103,3 +105,7 @@ Sessions from v0.1 stored `{ "marked": true }`; `result` reads that as the check
 ```jsonc
 { "<id>": { "state": "done|skipped|failed", "text": "...", "at": "..." } }
 ```
+
+# One question per group with its own options (template `decisions`)
+
+Put each decision in its own group with a group-level `choices` list (ids `o1`, `o2`, ... and `other`) and one item whose `label` is the question; the template's generic `choices` only satisfy the validator. Single-item groups show no bulk controls. Recommendations go in `--suggest` as `{id: {"choice": "o1", "reason": "..."}}`.

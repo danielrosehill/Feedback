@@ -113,7 +113,7 @@ FORMS_DATA = DATA
 HOME = REVIEW  # new sessions are created here
 PORT = int(os.environ.get("FEEDBACK_PORT") or CONFIG.get("port") or 8790)
 FORM_KEYS = ("title", "instructions", "input", "choices", "mark_label", "mark_tone", "suggest_choice", "submit_hint",
-             "note_open", "note_placeholder")
+             "note_open", "note_placeholder", "layout")
 LOCK = threading.Lock()
 
 
