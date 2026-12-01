@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Print a feedback form's page to PDF, same layout as on screen, controls hidden,
+# answers given so far printed as text. Usage:
+#   form-to-pdf <session|url> [out.pdf] [--sort rec|price-asc|price-desc|market]
+set -euo pipefail
+target=${1:?session name/substring or form URL}; out=${2:-}; sort=""
+[[ "${3:-}" == "--sort" ]] && sort="&sort=${4:?sort mode}"
+if [[ $target == http* ]]; then url=$target
+else url=$(feedback status "$target" 2>/dev/null | grep -Eo 'http://127[^" ]+' | head -1)
+fi
+[[ -n $url ]] || { echo "no form found for $target" >&2; exit 1; }
+[[ $url == */ ]] || url="$url/"
+name=$(basename "${url%/}")
+out=${out:-$PWD/$name.pdf}
+chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser) || { echo "needs Chrome/Chromium" >&2; exit 1; }
+"$chrome" --headless=new --disable-gpu --no-pdf-header-footer --virtual-time-budget=8000 \
+  --run-all-compositor-stages-before-draw --print-to-pdf="$out" "${url}?print=1$sort" >/dev/null 2>&1
+[[ -s $out ]] || { echo "PDF not written" >&2; exit 1; }
+printf '{"pdf": "%s", "url": "%s", "pages": %s}\n' "$out" "$url" "$(pdfinfo "$out" 2>/dev/null | awk '/^Pages:/{print $2}' || echo null)"

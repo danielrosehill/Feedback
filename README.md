@@ -162,3 +162,7 @@ Sessions from before the shared server: `feedback migrate`. Format: `SCHEMA.md`.
 Renamed from **Feedback-Panel** on 2026-11-19, when document review made the plugin about feedback
 in general rather than forms. The `feedback-panel` command is kept as an alias, and the session
 folder and environment variables keep their old names, so existing sessions and callers still work.
+
+## Save a form as PDF
+
+`bin/form-to-pdf <session|url> [out.pdf] [--sort ...]` prints a form in its own layout (headless Chrome, `?print=1`), answers as text. Skill `form-to-pdf` covers emailing it or putting it on the drive.
