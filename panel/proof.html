@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual proof</title>
+<link rel="stylesheet" href="static/review-common.css">
+<style>
+  .bar { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:10px 18px 0; font-size:13px; color:var(--muted); }
+  .bar label { display:flex; gap:6px; align-items:center; }
+  .bar input[type=text] { font:inherit; font-size:15px; color:var(--ink); padding:6px 10px; border:1px solid var(--rule); border-radius:8px; width:240px; }
+  .bar input[type=color] { width:34px; height:28px; padding:1px; border:1px solid var(--rule); border-radius:6px; background:#fff; }
+  .bar select { padding:4px 8px; font-size:13px; }
+  .bar input[type=range] { width:110px; }
+  #grid { display:grid; gap:14px; }
+  .v { background:#fff; border:2px solid var(--rule); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+  .v.pick { border-color:#1b8a4b; box-shadow:0 0 0 2px rgba(27,138,75,.2); }
+  .v.maybe { border-color:#d99a00; }
+  .v.no .prev { opacity:.3; }
+  .prev { position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; flex:1; }
+  .type .prev { min-height:120px; padding:22px 20px; flex-direction:column; gap:12px; }
+  .type .prev.left { flex-direction:row; gap:18px; }
+  .prev img.full { width:100%; display:block; cursor:zoom-in; }
+  .logo .prev { padding:18px; }
+  .checker { background-image:conic-gradient(#ddd 25%,#fff 0 50%,#ddd 0 75%,#fff 0) !important; background-size:20px 20px !important; }
+  .word { white-space:nowrap; line-height:1.25; font-synthesis:none; }
+  .mark { flex:none; mask-repeat:no-repeat; mask-position:center; mask-size:contain; }
+  .small-row { display:flex; gap:14px; align-items:flex-end; padding:8px 14px; border-top:1px dashed var(--rule); }
+  .small-row img { display:block; }
+  .cap { display:flex; gap:8px; align-items:center; padding:8px 10px; border-top:1px solid var(--rule); flex-wrap:wrap; }
+  .cap .n { font-weight:700; }
+  .cap .lab { flex:1 0 100%; overflow-wrap:anywhere; }
+  .cap .det { color:var(--muted); font-size:12px; }
+  .cap button.on.pick { background:#1b8a4b; color:#fff; border-color:#1b8a4b; }
+  .cap button.on.maybe { background:#d99a00; color:#fff; border-color:#d99a00; }
+  .cap button.on.no { background:#777; color:#fff; border-color:#777; }
+  .sug { font-size:12px; color:#7a4d1a; padding:0 10px 8px; }
+  details.pr { font-size:12px; color:var(--muted); padding:0 10px 8px; }
+  #box { position:fixed; inset:0 430px 0 0; background:rgba(20,22,28,.94); z-index:40; display:none; flex-direction:column; }
+  #box.open { display:flex; }
+  #boxbar { display:flex; gap:10px; align-items:center; color:#fff; padding:10px 16px; font-size:14px; }
+  #stage { flex:1; overflow:auto; display:flex; padding:10px; }
+  #holder { position:relative; margin:auto; cursor:crosshair; user-select:none; flex:none; }
+  #holder img { display:block; -webkit-user-drag:none; }
+  .rect { position:absolute; border:2px solid var(--pin); background:rgba(232,113,10,.12); cursor:pointer; }
+  .rect.sel, .pin.sel { border-color:#ffd500; }
+  .pin { position:absolute; width:24px; height:24px; margin:-12px 0 0 -12px; border-radius:50%; border:2px solid #fff; background:var(--pin); color:#fff; font:700 12px/20px system-ui; text-align:center; cursor:pointer; }
+  .rect i { position:absolute; top:-2px; left:-2px; background:var(--pin); color:#fff; font:700 12px/18px system-ui; padding:0 5px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } aside { position:static; max-height:none; } #box { inset:0 0 45vh 0; } #box.open ~ main aside { position:fixed; inset:55vh 0 0 0; max-height:none; z-index:41; background:var(--bg); padding:8px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Visual proof</h1>
+  <span class="chips" id="filters" style="margin:0"></span>
+  <button id="docbtn">🎙 All of them</button>
+  <span class="spacer"></span>
+  <span id="status">loading…</span>
+  <button class="primary" id="submit">Submit round</button>
+</header>
+<div id="hint"></div><div id="micerr"></div>
+<div class="bar" id="bar"></div>
+<div id="box"><div id="boxbar"><b id="boxt"></b><span style="opacity:.7">drag a box or click a spot, then talk</span><span class="spacer"></span>
+  <button class="small" id="prev">←</button><button class="small" id="next">→</button><button class="small" id="zo">−</button><button class="small" id="zi">+</button><button class="small" id="close">✕ Close</button></div>
+  <div id="stage"><div id="holder"></div></div></div>
+<main>
+  <div id="grid"></div>
+  <aside>
+    <div class="round"><label>Where are we?</label><div class="chips" id="verdicts"></div>
+      <label>Overall note (optional)</label><textarea id="gnote" dir="auto" placeholder="e.g. 4's letters with 2's spacing"></textarea></div>
+    <div id="list"></div>
+  </aside>
+</main>
+<script src="static/review-common.js"></script>
+<script>
+const $ = s => document.querySelector(s), esc = FB.esc;
+let verdict = null, gnote = "", picks = {}, S = {}, filter = "all", open = null, zoom = 1, hover = null;
+const V = () => FB.items.variants, byId = id => V().find(v => v.id === id);
+const type = () => FB.items.kind === "typography";
+const CH = [["pick", "★ Pick"], ["maybe", "Maybe"], ["no", "No"]];
+FB.extra = () => ({ verdict, general_note: gnote, picks, settings: S });
+FB.describe = c => {
+  if (c.scope === "all") return { where: "All of them", doc: true };
+  const v = byId(c.variant) || { n: "?", label: "?" };
+  return { where: `${v.n}. ${v.label}${c.scope === "area" ? " (area)" : c.scope === "point" ? " (spot)" : ""}`, doc: c.scope === "variant" };
+};
+const sorted = () => [...FB.comments].sort((a, b) => (a.scope === "all" ? 0 : (byId(a.variant) || {}).n || 999) - (b.scope === "all" ? 0 : (byId(b.variant) || {}).n || 999));
+const shown = v => filter === "all" || (filter === "open" ? !picks[v.id] : filter === "short" ? ["pick", "maybe"].includes(picks[v.id]) : picks[v.id] === filter);
+
+function wording(v) {
+  let t = S.text != null && S.text !== "" ? S.text : v.text || FB.items.text || v.label;
+  return S.case === "upper" ? t.toLocaleUpperCase() : S.case === "lower" ? t.toLocaleLowerCase() : t;
+}
+function build() {  // the grid is built once per filter change; styling is applied on top without a rebuild
+  const g = $("#grid"); g.innerHTML = ""; g.className = type() ? "type" : FB.items.kind;
+  for (const v of V()) {
+    if (!shown(v)) continue;
+    const d = document.createElement("div"); d.className = "v"; d.dataset.id = v.id;
+    const body = v.font ? `<div class="mark" hidden></div><div class="word" dir="auto"></div>` : `<img class="full" src="assets/${esc(v.file)}" alt="${esc(v.label)}">`;
+    const small = FB.items.kind === "logo" ? `<div class="small-row">${[64, 32, 16].map(s => `<img src="assets/${esc(v.file)}" height="${s}" alt="" title="${s}px">`).join("")}</div>` : "";
+    d.innerHTML = `<div class="prev">${body}</div>${small}
+      <div class="cap"><span class="lab"><span class="n">${v.n}.</span> ${esc(v.label)}${v.detail ? `<br><span class="det">${esc(v.detail)}</span>` : ""}</span>
+      ${CH.map(([k, l]) => `<button class="small ${k}" data-k="${k}">${l}</button>`).join("")}<button class="small" data-talk title="Comment on this one">🎙</button></div>
+      ${v.suggested ? `<div class="sug">Suggested: ${esc(v.suggested)}</div>` : ""}
+      ${v.prompt ? `<details class="pr"><summary>Prompt${v.model ? " · " + esc(v.model) : ""}${v.seed != null ? " · seed " + esc(v.seed) : ""}</summary>${esc(v.prompt)}</details>` : ""}`;
+    d.querySelectorAll("[data-k]").forEach(b => b.onclick = () => choose(v.id, b.dataset.k));
+    d.querySelector("[data-talk]").onclick = () => FB.addComment({ scope: "variant", variant: v.id });
+    d.onmouseenter = () => hover = v.id; d.onmouseleave = () => hover = null;
+    const im = d.querySelector("img.full"); if (im) im.onclick = () => openBox(v.id);
+    g.appendChild(d);
+  }
+  if (!g.children.length) g.innerHTML = '<div class="empty">Nothing in this view.</div>';
+  paint();
+}
+function paint() {
+  $("#grid").style.gridTemplateColumns = `repeat(${innerWidth < 700 ? 1 : S.cols}, minmax(0,1fr))`;
+  for (const d of document.querySelectorAll(".v")) {
+    const v = byId(d.dataset.id), p = d.querySelector(".prev"), k = picks[v.id];
+    d.className = "v " + (k || ""); d.querySelectorAll("[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === k));
+    for (const el of [p, d.querySelector(".small-row")]) if (el) { el.style.background = S.bg; el.classList.toggle("checker", !!S.checker); }
+    if (!v.font) continue;
+    const w = d.querySelector(".word"), m = d.querySelector(".mark"), mk = (FB.items.marks || []).find(x => x.id === S.mark);
+    p.classList.toggle("left", S.mark_pos === "left"); m.hidden = !mk;
+    if (mk) { m.style.maskImage = `url("${new URL("assets/" + mk.file, location.href)}")`; m.style.background = S.fg; }
+    w.textContent = wording(v); w.style.cssText = `color:${S.fg};font-family:"${v.font}";letter-spacing:${S.tracking}em;font-size:100px;font-weight:${v.weights ? (S.weight || v.weight || 400) : 400}`;
+    const ms = mk ? (S.mark_pos === "left" ? S.size * 1.9 : S.size * 3) : 0; m.style.width = m.style.height = ms + "px";
+    const avail = p.clientWidth - 40 - (mk && S.mark_pos === "left" ? ms + 18 : 0);
+    w.style.fontSize = Math.max(8, Math.min(S.size, avail / w.scrollWidth * 100)) + "px";
+  }
+}
+function choose(id, k) { picks[id] === k ? delete picks[id] : picks[id] = k; paint(); filters(); FB.save(); }
+function filters() {
+  const n = k => V().filter(v => picks[v.id] === k).length, f = $("#filters"); f.innerHTML = "";
+  for (const [k, l] of [["all", `All ${V().length}`], ["open", `Undecided ${V().filter(v => !picks[v.id]).length}`], ["short", `Shortlist ${n("pick") + n("maybe")}`], ["pick", `★ ${n("pick")}`], ["no", `No ${n("no")}`]]) {
+    const c = document.createElement("span"); c.className = "chip" + (filter === k ? " on" : ""); c.textContent = l; c.onclick = () => { filter = k; filters(); build(); }; f.appendChild(c);
+  }
+}
+function bar() {
+  const b = $("#bar"), add = (label, el, k, get) => {
+    const l = document.createElement("label"); l.append(label, el); b.appendChild(l);
+    el.oninput = () => { S[k] = get ? get(el) : el.value; if (k === "bg") S.checker = false; paint(); FB.save(); }; return el;
+  };
+  const inp = (t, v, a = {}) => Object.assign(document.createElement("input"), { type: t }, a, { value: v });
+  const sel = (o, v) => { const s = document.createElement("select"); for (const [k, l] of o) s.add(new Option(l, k)); s.value = v; return s; };
+  const num = e => +e.value;
+  if (type()) {
+    add("Text", inp("text", S.text || "", { placeholder: FB.items.text || "type to change" }), "text");
+    add("Case", sel([["", "As set"], ["upper", "UPPER"], ["lower", "lower"]], S.case), "case");
+    add("Size", inp("range", S.size, { min: 16, max: 120 }), "size", num);
+    add("Spacing", inp("range", S.tracking, { min: -0.05, max: 0.4, step: 0.01 }), "tracking", num);
+    if (V().some(v => v.weights)) add("Weight", inp("range", S.weight || 400, { min: 100, max: 900, step: 50, title: "Variable fonts only" }), "weight", num);
+    if ((FB.items.marks || []).length) {
+      add("Icon", sel([["", "None"], ...FB.items.marks.map(m => [m.id, m.label])], S.mark), "mark");
+      add("", sel([["above", "above"], ["left", "left"]], S.mark_pos), "mark_pos");
+    }
+    add("Ink", inp("color", S.fg), "fg");
+  }
+  const bg = add("Background", inp("color", S.bg), "bg"), q = document.createElement("span"); q.className = "chips"; q.style.margin = 0;
+  for (const [l, f, g, c] of [["Light", "#000000", "#ffffff"], ["Dark", "#ffffff", "#15171c"], ...(type() ? [] : [["Transparent", "#000000", "#ffffff", true]])]) {
+    const e = document.createElement("span"); e.className = "chip"; e.textContent = l;
+    e.onclick = () => { S.fg = f; S.bg = g; S.checker = !!c; bg.value = g; const i = b.querySelectorAll("input[type=color]"); if (type()) i[0].value = f; paint(); FB.save(); }; q.appendChild(e);
+  }
+  b.appendChild(q); add("Columns", inp("range", S.cols, { min: 1, max: 6 }), "cols", num);
+}
+
+// Large view: drag = area, click = spot. Anchors are fractions of the image.
+function openBox(id) { open = id; zoom = 1; $("#box").classList.add("open"); drawBox(); }
+function closeBox() { open = null; $("#box").classList.remove("open"); }
+function step(n) { const l = V().filter(v => v.file && shown(v)), i = l.findIndex(v => v.id === open); if (l.length) openBox(l[(i + n + l.length) % l.length].id); }
+function drawBox() {
+  if (!open) return; const v = byId(open), h = $("#holder"), st = $("#stage"); $("#boxt").textContent = `${v.n}. ${v.label}`;
+  let im = h.querySelector("img"); if (!im || im.dataset.id !== open) { h.innerHTML = `<img data-id="${esc(open)}" src="assets/${esc(v.file)}" draggable="false" alt="">`; im = h.querySelector("img"); im.onload = drawBox; }
+  h.style.background = S.bg; h.classList.toggle("checker", !!S.checker);
+  if (im.naturalWidth) im.style.width = im.naturalWidth * Math.min((st.clientWidth - 24) / im.naturalWidth, (st.clientHeight - 24) / im.naturalHeight) * zoom + "px";
+  h.querySelectorAll(".rect,.pin").forEach(e => e.remove());
+  sorted().forEach((c, i) => {
+    if (c.variant !== open || !["area", "point"].includes(c.scope)) return;
+    const e = document.createElement("div"), s = c.id === FB.sel ? " sel" : "", pc = x => x * 100 + "%";
+    if (c.scope === "area") { e.className = "rect" + s; e.innerHTML = `<i>${i + 1}</i>`; Object.assign(e.style, { left: pc(c.rect[0]), top: pc(c.rect[1]), width: pc(c.rect[2] - c.rect[0]), height: pc(c.rect[3] - c.rect[1]) }); }
+    else { e.className = "pin" + s; e.textContent = i + 1; e.style.left = pc(c.x); e.style.top = pc(c.y); }
+    e.onpointerdown = ev => ev.stopPropagation(); e.onclick = () => { FB.sel = c.id; FB.render(); document.getElementById("card-" + c.id)?.scrollIntoView({ block: "nearest" }); }; h.appendChild(e);
+  });
+}
+$("#holder").onpointerdown = e => {
+  e.preventDefault(); const h = $("#holder"), r = h.getBoundingClientRect(), im = h.querySelector("img");
+  const at = ev => [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))].map(x => +x.toFixed(5));
+  const a = at(e), g = document.createElement("div"); g.className = "rect"; h.appendChild(g);
+  const rc = b => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  const mv = ev => { const q = rc(at(ev)); Object.assign(g.style, { left: q[0] * 100 + "%", top: q[1] * 100 + "%", width: (q[2] - q[0]) * 100 + "%", height: (q[3] - q[1]) * 100 + "%" }); };
+  const up = ev => {
+    removeEventListener("pointermove", mv); removeEventListener("pointerup", up); g.remove(); const q = rc(at(ev)), base = { variant: open, img_w: im.naturalWidth, img_h: im.naturalHeight };
+    (q[2] - q[0]) * r.width > 8 && (q[3] - q[1]) * r.height > 8 ? FB.addComment({ ...base, scope: "area", rect: q }) : FB.addComment({ ...base, scope: "point", x: a[0], y: a[1] });
+  };
+  addEventListener("pointermove", mv); addEventListener("pointerup", up);
+};
+$("#close").onclick = closeBox; $("#prev").onclick = () => step(-1); $("#next").onclick = () => step(1);
+$("#zi").onclick = () => { zoom = Math.min(8, zoom * 1.4); drawBox(); }; $("#zo").onclick = () => { zoom = Math.max(1, zoom / 1.4); drawBox(); };
+FB.onSelect = c => { if (["area", "point"].includes(c.scope)) { if (open !== c.variant) openBox(c.variant); } else document.querySelector(`.v[data-id="${CSS.escape(c.variant || "")}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+
+FB.render = () => {
+  const L = $("#list"), list = sorted(); L.innerHTML = "";
+  if (!list.length) L.innerHTML = `<div class="empty">No comments yet. Press 🎙 on any option to talk or type about it${type() ? "" : ", or click a picture to enlarge it and mark a spot"}. With the mouse over an option: 1 pick, 2 maybe, 3 no.</div>`;
+  list.forEach((c, i) => L.appendChild(FB.card(c, i + 1)));
+  FB.verdictChips($("#verdicts"), verdict, v => { verdict = v; FB.render(); FB.save(); });
+  drawBox();
+};
+addEventListener("keydown", e => {
+  if (/TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const id = open || hover;
+  if (id && "123".includes(e.key)) choose(id, CH[+e.key - 1][0]);
+  else if (open && e.key === "Escape" && !FB.recState) closeBox();
+  else if (open && e.key === "ArrowLeft") step(-1); else if (open && e.key === "ArrowRight") step(1);
+});
+addEventListener("resize", () => { if (FB.items) { paint(); drawBox(); } });
+$("#docbtn").onclick = () => FB.addComment({ scope: "all" });
+$("#submit").onclick = () => FB.submit();
+FB.load().then(async () => {
+  const it = FB.items, r = FB.response; verdict = r.verdict || null; gnote = r.general_note || ""; picks = r.picks || {};
+  S = Object.assign({ text: "", case: "", size: 48, tracking: 0, weight: 0, mark: "", mark_pos: "above", fg: "#000000", bg: "#ffffff", checker: false, cols: type() ? 2 : 3 }, it.settings || {}, r.settings || {});
+  $("#title").textContent = it.title; $("#hint").textContent = it.instructions || "";
+  $("#gnote").value = gnote; $("#gnote").oninput = e => { gnote = e.target.value; FB.save(); };
+  await Promise.all(V().filter(v => v.font).map(async v => {
+    const f = new FontFace(v.font, `url("assets/${v.file}")`, v.weights ? { weight: v.weights.join(" ") } : {});
+    try { document.fonts.add(await f.load()); } catch (e) { v.detail = "font failed to load"; }
+  }));
+  bar(); filters(); build(); FB.render();
+});
+</script>
+</body>
+</html>

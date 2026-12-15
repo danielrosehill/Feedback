@@ -5,10 +5,10 @@ Voice-first feedback from a person to an agent on anything the agent made. **Rea
 first**; every mode follows it.
 
 - CLI `bin/feedback` (stdlib Python, one file). `bin/feedback-panel` is a compat symlink. Modes:
-  `new` (list forms), `diagram` (Graphviz), `document` (PDF, voice comments). Pages in `panel/`.
+  `new` (list forms), `diagram` (Graphviz), `document` (PDF, voice comments), `proof` (fonts, logos, images). Pages in `panel/`.
 - One shared server (`feedback server`, port 8790 default) serves every form at `/f/<session>/`;
   pages must use relative URLs. Forms move `review/` → `done/` in the forms repo (decision 006).
-- Decisions in `planning/decisions/` (001-006). Item format: `SCHEMA.md`.
+- Decisions in `planning/decisions/` (001-007). Item format: `SCHEMA.md`.
 - Generic only: no personal names, hosts, IPs or private repo names in code or skills. A user's
   own settings (ASR endpoint, templates repo) live outside the repo:
   `$FEEDBACK_PANEL_HOME/config.json` (`port`, `forms_repo`, `asr`), `FEEDBACK_FORMS`, `FEEDBACK_PORT`.

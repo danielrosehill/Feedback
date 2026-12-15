@@ -31,6 +31,9 @@ Commands:
   diagram <file.dot>... [-o items.json] [--font-dir D] [--label NAME]... [--title T]
                                               Graphviz diagram(s) -> items for a clickable review:
                                               every node, connection and zone is an item
+  proof <files...|spec.json> [--kind typography|logo|image] [--text T] [--mark icon.svg]
+                                              fonts, logos or images side by side: Pick / Maybe / No,
+                                              spots and areas, voice comments
   (--port N on new/document/text/email: legacy, the form gets its own server on N)
   status [session]                            one-line state
   result [session] [--json] [--new]                 answers grouped by choice, notes, free text
@@ -80,6 +83,18 @@ CATEGORY_PRESETS = {
     "script": ["Wording", "Structure", "Tone", "Facts", "Delivery", "Timing", "Pacing", "Other"],
     "email": ["Recipients", "Subject", "Wording", "Tone", "Facts", "Attachments", "Other"],
 }
+PROOF_KINDS = {  # visual proofing (`feedback proof`): categories per kind
+    "typography": ["Letterforms", "Weight", "Spacing", "Case", "Legibility", "Mood", "Pairing", "Other"],
+    "logo": ["Concept", "Shape", "Detail", "Line weight", "Small sizes", "Colour", "Lettering", "Other"],
+    "image": ["Composition", "Subject", "Colour", "Lighting", "Style", "Text in image", "Artefacts", "Other"],
+}
+PROOF_VERDICTS = ["Go with my pick", "Go with my pick, plus these changes", "Show me another round"]
+PROOF_SCOPES = ("variant", "area", "point", "all")
+PROOF_PICKS = ("pick", "maybe", "no")
+FONT_EXT = {".ttf", ".otf", ".woff", ".woff2"}
+ASSET_TYPES = {".ttf": "font/ttf", ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2", ".png": "image/png",
+               ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+               ".avif": "image/avif", ".svg": "image/svg+xml"}
 WORDING_INTENTS = ["Rephrase", "Replace", "Delete", "Insert", "Keep as is"]
 VERDICTS = ["Approve as is", "Approve with these changes", "Needs another round"]
 FIELD_INTENTS = ["Fine", "Change"]  # email: per-field quick answers
@@ -465,9 +480,10 @@ def make_handler(fixed=None):
                                            "intents": WORDING_INTENTS, "verdicts": VERDICTS,
                                            "response": read_json(self.sess / "response.json", {}),
                                            "outcomes": read_json(self.sess / "outcomes.json", {}), "session": self.sess.name})
-                if items.get("mode") in ("text", "email"):
+                if items.get("mode") in ("text", "email", "proof"):
                     return self.send(200, {"items": items, "comments": read_json(self.sess / "comments.json", []),
-                                           "intents": WORDING_INTENTS, "field_intents": FIELD_INTENTS, "verdicts": VERDICTS,
+                                           "intents": WORDING_INTENTS, "field_intents": FIELD_INTENTS,
+                                           "verdicts": PROOF_VERDICTS if items["mode"] == "proof" else VERDICTS,
                                            "response": read_json(self.sess / "response.json", {}),
                                            "outcomes": read_json(self.sess / "outcomes.json", {}), "session": self.sess.name})
                 return self.send(200, {"items": items, "response": read_json(self.sess / "response.json", {}),
@@ -492,6 +508,9 @@ def make_handler(fixed=None):
                 f = self.sess / "files" / att["file"]
                 import mimetypes
                 return self.send(200, f.read_bytes(), mimetypes.guess_type(att["name"])[0] or "application/octet-stream")
+            m = re.match(r"^/assets/([a-z0-9-]+(\.[a-z0-9]+))$", path)  # visual proof: fonts and images
+            if m and m.group(2) in ASSET_TYPES and (self.sess / "assets" / m.group(1)).exists():
+                return self.send(200, (self.sess / "assets" / m.group(1)).read_bytes(), ASSET_TYPES[m.group(2)])
             m = re.match(r"^/pages/(\d+)\.png$", path)
             if m and (self.sess / "pages" / f"{m.group(1)}.png").exists():
                 return self.send(200, (self.sess / "pages" / f"{m.group(1)}.png").read_bytes(), "image/png")
@@ -563,6 +582,8 @@ def make_handler(fixed=None):
             items = read_json(self.sess / "items.json")
             if items.get("mode") in ("text", "email"):
                 return self.post_textual(items, data)
+            if items.get("mode") == "proof":
+                return self.post_proof(items, data)
             npages = len(items.get("pages", []))
             with LOCK:
                 old = {c["id"]: c for c in read_json(self.sess / "comments.json", [])}
@@ -605,6 +626,56 @@ def make_handler(fixed=None):
                         "general_note": str(data.get("general_note") or prev.get("general_note") or ""),
                         "created": prev.get("created", now()),
                         "submitted_at": now() if submit else prev.get("submitted_at"),
+                        "rounds": prev.get("rounds", 0) + (1 if submit else 0)}
+                write_json(self.sess / "response.json", resp)
+            self.send(200, {"ok": True, "status": resp["status"], "updated": resp["updated"], "comments": len(out)})
+
+        def post_proof(self, items, data):
+            """Picks, live settings and comments for a visual proof; spots and areas are fractions of the image."""
+            ids = {v["id"] for v in items["variants"]}
+            frac = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1
+            with LOCK:
+                old = {c["id"]: c for c in read_json(self.sess / "comments.json", [])}
+                out = []
+                for c in data.get("comments") or []:
+                    cid, scope = str(c.get("id", "")), c.get("scope")
+                    if not CID_RE.match(cid) or scope not in PROOF_SCOPES or (scope != "all" and c.get("variant") not in ids):
+                        continue
+                    prev = old.get(cid, {})
+                    e = {"id": cid, "scope": scope, "note": str(c.get("note") or "")[:20000], "created": prev.get("created", now())}
+                    if scope != "all":
+                        e["variant"] = c["variant"]
+                    if scope == "area":
+                        r = c.get("rect")
+                        if not (isinstance(r, list) and len(r) == 4 and all(map(frac, r))):
+                            continue
+                        e["rect"] = r
+                    if scope == "point":
+                        if not (frac(c.get("x")) and frac(c.get("y"))):
+                            continue
+                        e["x"], e["y"] = c["x"], c["y"]
+                    for k in ("img_w", "img_h"):
+                        if isinstance(c.get(k), int):
+                            e[k] = c[k]
+                    if c.get("category") in items["categories"]:
+                        e["category"] = c["category"]
+                    audio = str(c.get("audio") or "")
+                    if audio and audio.startswith(cid + ".") and (self.sess / "audio" / audio).exists():
+                        e["audio"], e["duration_s"] = audio, c.get("duration_s")
+                        if prev.get("audio") == audio and prev.get("transcript"):
+                            e["transcript"], e["transcript_by"] = prev["transcript"], prev.get("transcript_by")
+                    if e.get("audio") or e["note"].strip() or e.get("category"):
+                        out.append(e)
+                write_json(self.sess / "comments.json", out)
+                submit, prev = bool(data.get("submit")), read_json(self.sess / "response.json", {})
+                st = data.get("settings") if isinstance(data.get("settings"), dict) else {}
+                resp = {"status": "submitted" if submit else "draft", "updated": now(),
+                        "verdict": data.get("verdict") if data.get("verdict") in PROOF_VERDICTS else None,
+                        "general_note": str(data.get("general_note") or "")[:20000],
+                        "picks": {k: v for k, v in (data.get("picks") or {}).items() if k in ids and v in PROOF_PICKS},
+                        "settings": {str(k)[:20]: (v[:500] if isinstance(v, str) else v) for k, v in list(st.items())[:20]
+                                     if isinstance(v, (str, int, float, bool))},
+                        "created": prev.get("created", now()), "submitted_at": now() if submit else prev.get("submitted_at"),
                         "rounds": prev.get("rounds", 0) + (1 if submit else 0)}
                 write_json(self.sess / "response.json", resp)
             self.send(200, {"ok": True, "status": resp["status"], "updated": resp["updated"], "comments": len(out)})
@@ -1514,7 +1585,142 @@ def print_email_result(out):
             print_said(r)
 
 
-RESULTS = {"document": (lambda s: document_result(s), lambda o: print_document_result(o)),
+# ---------------------------------------------------------------- visual proof (typography, logos, images)
+
+def font_weights(path):
+    """[min, max] of a variable font's weight axis, read from its fvar table; None for a static font."""
+    import struct
+    b = path.read_bytes()
+    if path.suffix.lower() not in (".ttf", ".otf"):
+        return None
+    for i in range(struct.unpack(">H", b[4:6])[0]):
+        tag, _, off, _ = struct.unpack(">4sLLL", b[12 + 16 * i:28 + 16 * i])
+        if tag == b"fvar":
+            axes, _, n, size = struct.unpack(">HHHH", b[off + 4:off + 12])
+            for j in range(n):
+                a = off + axes + j * size
+                if b[a:a + 4] == b"wght":
+                    lo, _, hi = struct.unpack(">lll", b[a + 4:a + 16])
+                    return [round(lo / 65536), round(hi / 65536)]
+    return None
+
+
+def cmd_proof(a):
+    files = [Path(f).expanduser().resolve() for f in a.files]
+    spec, base = {}, Path.cwd()
+    if len(files) == 1 and files[0].suffix.lower() == ".json":
+        spec, base = read_json(files[0]), files[0].parent
+        if not isinstance(spec, dict):
+            die(f"{files[0]}: expected a JSON object with a 'variants' list (see SCHEMA.md)")
+        variants = [dict(v) for v in spec.get("variants") or []]
+    else:
+        variants = [{"file": str(f)} for f in files]
+    if not variants:
+        die("nothing to proof: give image or font files, or a JSON spec with 'variants'")
+
+    def asset(ref):
+        f = Path(ref).expanduser()
+        f = (f if f.is_absolute() else base / f).resolve()
+        if not f.is_file():
+            die(f"{f} not found")
+        if f.suffix.lower() not in ASSET_TYPES:
+            die(f"{f.name}: unsupported type (fonts: ttf otf woff woff2; images: png jpg webp gif avif svg)")
+        return f
+
+    srcs = [asset(v.get("file") or die("every variant needs a 'file'")) for v in variants]
+    marks = [dict(m) for m in spec.get("marks") or []] + [{"file": str(Path(m).expanduser().resolve())} for m in a.mark or []]
+    msrcs = [asset(m["file"]) for m in marks]
+    fonts = [f.suffix.lower() in FONT_EXT for f in srcs]
+    if any(fonts) and not all(fonts):
+        die("a proof is either all fonts or all images; put icons to pair with fonts in 'marks' / --mark")
+    kind = a.kind or spec.get("kind") or ("typography" if fonts[0] else "image")
+    if kind not in PROOF_KINDS:
+        die(f"kind must be one of {', '.join(PROOF_KINDS)}")
+    if (kind == "typography") != fonts[0]:
+        die("typography proofs take font files; logo and image proofs take images")
+    ids = [str(v.get("id") or f"{i}-{slugify(srcs[i - 1].stem)}") for i, v in enumerate(variants, 1)]
+    if len(set(ids)) != len(ids):
+        die("variant ids must be unique")
+    title = a.title or spec.get("title") or f"{kind.capitalize()} proof"
+    cats = [c.strip() for c in a.categories.split(",") if c.strip()] if a.categories else spec.get("categories") or PROOF_KINDS[kind]
+    sess = new_session(slugify(a.name or title))
+    (sess / "assets").mkdir()
+    for i, (v, f) in enumerate(zip(variants, srcs), 1):
+        name = f"v{i}{f.suffix.lower()}"
+        shutil.copy(f, sess / "assets" / name)
+        v.update({"n": i, "id": ids[i - 1], "label": str(v.get("label") or f.stem), "file": name, "source": str(f)})
+        if fonts[0]:
+            v["font"], v["weights"] = f"proof-{i}", font_weights(f)
+    for i, (m, f) in enumerate(zip(marks, msrcs), 1):
+        name = f"m{i}{f.suffix.lower()}"
+        shutil.copy(f, sess / "assets" / name)
+        m.update({"id": str(m.get("id") or f.stem), "label": str(m.get("label") or f.stem), "file": name, "source": str(f)})
+    items = {"mode": "proof", "kind": kind, "title": title, "text": a.text or spec.get("text") or "", "categories": cats,
+             "variants": variants, "marks": marks, "settings": spec.get("settings") or {}, "groups": [], "input": "proof",
+             "instructions": a.instructions or spec.get("instructions") or
+             ("Pick, Maybe or No on each. Change the text, case, spacing, icon and colours at the top to try them on every font. "
+              "Press 🎙 to say why." if fonts[0] else
+              "Pick, Maybe or No on each. Click one to enlarge it, then drag a box or click a spot and talk (or type).")}
+    write_json(sess / "items.json", items)
+    write_json(sess / "comments.json", [])
+    shutil.copy(ROOT / "panel" / "proof.html", sess / "page.html")
+    info = present(sess, a.port)
+    opened = (not a.no_open) and open_browser(info["url"])
+    print(json.dumps({"session": str(sess), "url": info["url"], "mode": "proof", "kind": kind, "variants": len(variants),
+                      "browser_opened": bool(opened)}, indent=2))
+
+
+def proof_result(sess):
+    items, resp = read_json(sess / "items.json"), read_json(sess / "response.json", {})
+    oc = read_json(sess / "outcomes.json", {})
+    var = {v["id"]: v for v in items["variants"]}
+    brief = lambda v: {k: v[k] for k in ("n", "id", "label", "source", "prompt", "seed", "model") if v.get(k) is not None}
+    rows = []
+    for c in sorted(read_json(sess / "comments.json", []), key=lambda c: var[c["variant"]]["n"] if c.get("variant") else 0):
+        anchor = {"variant": brief(var[c["variant"]])} if c.get("variant") else {}
+        w, h = c.get("img_w"), c.get("img_h")
+        if c["scope"] == "area":
+            anchor["rect"] = c["rect"]
+            if w and h:
+                anchor["rect_px"] = [round(x * d) for x, d in zip(c["rect"], (w, h, w, h))]
+        if c["scope"] == "point":
+            anchor["point"] = [c["x"], c["y"]]
+            if w and h:
+                anchor["point_px"] = [round(c["x"] * w), round(c["y"] * h)]
+        rows.append({"n": len(rows) + 1, "id": c["id"], "scope": c["scope"], "category": c.get("category"), "anchor": anchor,
+                     "note": c.get("note", ""), "transcript": c.get("transcript"),
+                     "audio": str(sess / "audio" / c["audio"]) if c.get("audio") else None,
+                     "duration_s": c.get("duration_s"), "outcome": oc.get(c["id"])})
+    picks = resp.get("picks", {})
+    return {"session": str(sess), "mode": "proof", "kind": items["kind"], "title": items["title"],
+            "source": f"{len(var)} {items['kind']} options", "status": resp.get("status", "untouched"),
+            "rounds": resp.get("rounds", 0), "verdict": resp.get("verdict"), "general_note": resp.get("general_note", ""),
+            "picks": {p: [brief(v) for v in items["variants"] if picks.get(v["id"]) == p] for p in PROOF_PICKS},
+            "undecided": [v["id"] for v in items["variants"] if v["id"] not in picks],
+            "settings": resp.get("settings", {}), "comments": rows,
+            "untranscribed": sum(1 for r in rows if r["audio"] and not r["transcript"])}
+
+
+def print_proof_result(out):
+    print_head(out)
+    for p in PROOF_PICKS:
+        if out["picks"][p]:
+            print(f"{p.capitalize()}: " + "; ".join(f"{v['n']}. {v['label']}" for v in out["picks"][p]))
+    print(f"Undecided: {len(out['undecided'])}")
+    if out["settings"]:
+        print("Settings on the page: " + ", ".join(f"{k}={v}" for k, v in out["settings"].items() if v not in ("", 0, False)))
+    for r in out["comments"]:
+        an, v = r["anchor"], r["anchor"].get("variant")
+        where = f"{v['n']}. {v['label']}" if v else "All of them"
+        if r["scope"] in ("area", "point"):
+            px = an.get("rect_px") or an.get("point_px")
+            where += f", {r['scope']} " + (f"{px} px" if px else f"{an.get('rect') or an.get('point')}")
+        print(f"\n## {r['n']}. {where}" + (f" — {r['category']}" if r.get("category") else "") + f"  [{r['id']}]")
+        print_said(r)
+
+
+RESULTS = {"proof": (lambda s: proof_result(s), lambda o: print_proof_result(o)),
+           "document": (lambda s: document_result(s), lambda o: print_document_result(o)),
            "text": (lambda s: text_result(s), lambda o: print_text_result(o)),
            "email": (lambda s: email_result(s), lambda o: print_email_result(o))}
 
@@ -1904,6 +2110,13 @@ def main():
     x.add_argument("file"); x.add_argument("--title"); x.add_argument("--name"); x.add_argument("--instructions")
     x.add_argument("--categories"); x.add_argument("--no-open", action="store_true"); x.add_argument("--port", type=int, default=0)
     x.set_defaults(f=cmd_email)
+    x = sp.add_parser("proof", help="fonts, logos or images -> a page to pick favourites, mark spots and talk")
+    x.add_argument("files", nargs="+", help="font files, image files, or one JSON spec (SCHEMA.md)")
+    x.add_argument("--kind", choices=list(PROOF_KINDS), help="default: typography for fonts, image otherwise")
+    x.add_argument("--text", help="typography: the words to set in every font")
+    x.add_argument("--mark", action="append", help="typography: an icon to try beside the lettering (repeatable)")
+    x.add_argument("--title"); x.add_argument("--name"); x.add_argument("--instructions"); x.add_argument("--categories")
+    x.add_argument("--no-open", action="store_true"); x.add_argument("--port", type=int, default=0); x.set_defaults(f=cmd_proof)
     x = sp.add_parser("transcribe", help="transcribe a session's voice comments (OpenAI-compatible ASR)")
     x.add_argument("session", nargs="?"); x.add_argument("--all", action="store_true", help="redo existing transcripts")
     x.add_argument("--list", action="store_true", help="print audio files still to transcribe, as JSON"); x.set_defaults(f=cmd_transcribe)

@@ -12,7 +12,8 @@ local page, and every comment on it comes back anchored to the exact spot it is 
 | A diagram (Graphviz) | `feedback diagram` | Click boxes, connections and zones; answer and/or note |
 | Plain text, Markdown, scripts | `feedback text` | Select words and talk; ¶ numbers for paragraphs, 🎙 Section on headings, whole text; script preset adds Delivery / Timing / Pacing and read-aloud times |
 | Email drafts (one or a batch) | `feedback email` | ✓ Fine / ✎ Change per field (recipients, subject, attachments, body), pick a subject, select words in subject or body; a verdict per draft ("Approve as is" = send) |
-| Images, audio, video | planned | Same model; see [`ROADMAP.md`](ROADMAP.md) |
+| Fonts, logos, images (incl. AI-generated) | `feedback proof` | Side by side: Pick / Maybe / No; drag a box or click a spot and talk; live text, spacing, weight, colour and icon for fonts; small sizes for logos |
+| Audio, video | planned | Same model; see [`ROADMAP.md`](ROADMAP.md) |
 
 The framework (what every mode must do, and why voice comes first) is in [`FRAMEWORK.md`](FRAMEWORK.md).
 
@@ -105,6 +106,19 @@ gets its own verdict; **Approve as is** means send it. The HTML body is shown sa
 or handlers), in its own direction. `result` gives, per draft: the verdict, the picked subject, each
 field's Fine or Change, and the comments.
 
+## Visual proof: fonts, logos, images
+
+```bash
+feedback proof fonts/*.ttf --text "Acme" --mark icon.svg     # typography
+feedback proof a.svg b.svg c.svg --kind logo                 # logos, also shown at 64/32/16 px
+feedback proof out/*.png                                     # images; a JSON spec adds prompt, model, seed
+```
+
+Every option gets **Pick / Maybe / No** (keys 1, 2, 3 under the mouse) and 🎙 for a comment; filter to the
+shortlist to narrow down. Fonts are loaded for real, so the bar at the top changes the text, case, size, spacing,
+weight, colours and icon on all of them at once, and those settings come back with the picks. Click an image to
+enlarge it, then drag a box or click a spot; `result` gives the place in the image's own pixels.
+
 ## Diagram review
 
 For architecture diagrams, network maps and ER diagrams: the form *is* the diagram. Any Graphviz
@@ -134,6 +148,9 @@ feedback new items.json --template architecture-review
 | `document-review` | Voice (or typed) comments pinned to a PDF, transcribed, acted on, round after round |
 | `text-review` | The same for plain text and Markdown: scripts, drafts, notes |
 | `email-review` | Email drafts reviewed field by field before sending, one or a batch |
+| `typography-review` | Choose a font: the real words in many fonts, with live controls and an icon |
+| `logo-review` | Compare logo and icon options |
+| `image-review` | Review images and AI generations, down to a spot or area |
 | `feedback-panel` | The loop: build items, open, read the result, act, report outcomes, offer to keep the form |
 | `feedback-form-template` | Pick a template for the answers the user wants, or add a new template |
 | `feedback-form-library` | Run a saved form from its recipe, or save a session into the library |

@@ -22,7 +22,7 @@ For a sendable artefact (an email, a post), "Approve as is" means "send it".
 | 3 | Email draft | **built** v0.8 | `feedback email draft.json` |
 | 4 | List of decisions | built | `feedback new items.json` |
 | 5 | Diagram | built | `feedback diagram a.dot` |
-| 6 | Image (incl. AI-generated, variants) | planned | `feedback image a.png [b.png …]` |
+| 6 | Image (incl. AI-generated, variants), logos, typography | **built** v0.11 | `feedback proof a.png [b.png …]` |
 | 7 | Audio (mix, EQ, voice, podcast episode) | planned | `feedback audio file.wav` |
 | 8 | Video | planned | `feedback video file.mp4` |
 | 9 | Slides / web page | later | via PDF export (mode 1) or screenshot (mode 6) |
@@ -93,7 +93,9 @@ tick box, free text). To add: a voice note per item and per group, same recorder
 Clickable Graphviz boxes, connections and zones. To add: the voice recorder per element, and the
 category chips (Structure, Naming, Missing, Wrong, Layout).
 
-## 6. Image (AI-generated or any)
+## 6. Image (AI-generated or any), logos, typography: built (`feedback proof`)
+
+Built as decision 007. Not built yet from this section: a structured "combine" control (use the overall note).
 
 - **Page:** the image large, zoomable; for generations, a **grid of variants** (A, B, C …) with the
   prompt and seed beside each.

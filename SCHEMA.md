@@ -109,3 +109,24 @@ Sessions from v0.1 stored `{ "marked": true }`; `result` reads that as the check
 # One question per group with its own options (template `decisions`)
 
 Put each decision in its own group with a group-level `choices` list (ids `o1`, `o2`, ... and `other`) and one item whose `label` is the question; the template's generic `choices` only satisfy the validator. Single-item groups show no bulk controls. Recommendations go in `--suggest` as `{id: {"choice": "o1", "reason": "..."}}`.
+
+# Visual proof spec (`feedback proof spec.json`)
+
+```jsonc
+{
+  "title": "Acme: pick the font", "kind": "typography",      // typography | logo | image
+  "instructions": "...", "categories": ["..."],              // optional; defaults per kind
+  "text": "Acme",                                            // typography: the words to set
+  "variants": [
+    { "file": "fonts/Jost.ttf",                              // required; relative to the spec. All fonts or all images
+      "id": "jost", "label": "Jost", "detail": "second line", "suggested": "why you would pick it",
+      "text": "ACME", "weight": 500,                         // typography: this font's own text and weight
+      "prompt": "...", "model": "...", "seed": 7 } ],        // images: shown under the variant and returned in results
+  "marks": [ { "file": "icon.svg", "id": "icon", "label": "Icon" } ],   // typography: icons to try; transparent background
+  "settings": { "mark": "icon", "mark_pos": "above", "cols": 3, "size": 48, "tracking": 0,
+                "case": "", "fg": "#000000", "bg": "#ffffff" }           // starting state of the controls
+}
+```
+
+Saved in `response.json`: `picks` `{variant id: pick|maybe|no}`, `settings`, `verdict`, `general_note`. Comments
+have `scope` `variant | area | point | all`; `rect` and `x`/`y` are fractions of the image.
