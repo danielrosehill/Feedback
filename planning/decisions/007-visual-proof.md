@@ -16,6 +16,8 @@ categories and controls, so each has its own skill, but picks, comments and roun
 **Gotchas.**
 - An icon recoloured with a CSS mask disappeared in Firefox while the URL went through a custom property
   (`mask: var(--m)`). Setting `mask-image` directly with an absolute URL fixed it.
+- Fonts with an optical-size axis (Fraunces) change width with size, which broke the fit-to-box measurement;
+  `font-optical-sizing: none` fixed it.
 - The browser fills in missing letters from another font without saying so; check script coverage first.
 
 **Verified 2026-12-15 in Firefox (Playwright):** 30 fonts loaded, icon shown beside them; on a 9-logo session, pick by
