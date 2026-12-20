@@ -148,6 +148,14 @@ than the choice, because people explain themselves more when they talk.
   the recording.
 - **The conversation, per item:** describe it in a sentence or two, listen, match the answer to one
   of the choices, ask one short "why?", move on. Ask again only if the answer doesn't match a choice.
+- **Or as recommendations, two at a time** (the preferred shape for taste): the call sounds like a
+  real request, "movie recommendations for tonight", and not like a questionnaire. The agent proposes
+  two films and the person reacts however they like.
+- **Interrupting is the main input.** "No, that's not what I like" stops the agent mid-sentence. It
+  takes the reason if one was given, asks for it if not, and lets that steer the next pair. Each
+  interruption is stored with the item being described at that moment.
+- **Adaptive order:** in this shape the deck is a pool to draw from, not a fixed running order. Keep
+  some pairs outside what the person seems to like, or the survey only confirms its first guess.
 - **Voice commands:** skip, go back, repeat, "that's enough for today".
 - **Split the work:** the live agent only asks and listens. A second pass over the transcript fills
   in choices, reasons and notes, and marks the answers it is unsure of. The person checks those on
