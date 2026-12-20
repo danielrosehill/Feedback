@@ -26,6 +26,7 @@ For a sendable artefact (an email, a post), "Approve as is" means "send it".
 | 7 | Audio (mix, EQ, voice, podcast episode) | planned | `feedback audio file.wav` |
 | 8 | Video | planned | `feedback video file.mp4` |
 | 9 | Slides / web page | later | via PDF export (mode 1) or screenshot (mode 6) |
+| 10 | Voice survey (a list form, held as a conversation) | idea, 2026-12-20 | `feedback voice items.json` |
 
 ---
 
@@ -130,6 +131,43 @@ of each commented frame in the result.
 
 Export slides to PDF (mode 1). For a live web page, take full-page screenshots per viewport and use
 mode 6 (areas, pins), or later a mode that pins to DOM elements by CSS selector.
+
+## 10. Voice surveys (idea, 2026-12-20; nothing built)
+
+A list form (mode 4) held as a spoken conversation. A voice agent calls the person, or they call it,
+and it works through the items. The call is recorded and the answers come back as if the form had
+been filled in. The name is **voice survey**, not "voice form".
+
+Modes 1 to 6 use voice to comment on something the person is looking at. Here voice is the whole
+interface, so it works away from a screen. It should suit questions where the reason matters more
+than the choice, because people explain themselves more when they talk.
+
+- **Same input:** an ordinary `items.json`. Any list form can be run as a page or as a call.
+- **Same output:** the same `response.json`, so `feedback result` and the skills that read it don't
+  change. Each answer also carries the transcript of what was said and its start and end time in
+  the recording.
+- **The conversation, per item:** describe it in a sentence or two, listen, match the answer to one
+  of the choices, ask one short "why?", move on. Ask again only if the answer doesn't match a choice.
+- **Voice commands:** skip, go back, repeat, "that's enough for today".
+- **Split the work:** the live agent only asks and listens. A second pass over the transcript fills
+  in choices, reasons and notes, and marks the answers it is unsure of. The person checks those on
+  the normal page.
+- **Resumable:** a dropped or shortened call picks up at the first unanswered item, by phone or page.
+- **Carrier-neutral:** the survey logic knows nothing about the phone system. An adapter supplies the
+  live audio and the recording: a phone carrier, a browser microphone or a local voice app. Numbers,
+  accounts and voices are the user's own settings.
+- **Say it is recorded** at the start of the call, and that the caller is an AI.
+
+Good first case: the [taste elicitation](https://github.com/danielrosehill/Taste-Elicitation-Pattern)
+documentary deck, where each card can be read out in one breath.
+
+Open questions:
+
+- Length. At a guessed 30 seconds an item, 50 items take 25 minutes. Is that one call or three?
+- Does a friendly agent bias the answers? It should sound equally interested in a yes and a no.
+- Items that must be seen (images, long text) don't work by voice alone. Could the page stay open and
+  move along with the call?
+- Is live speech-to-speech better here than separate transcription, language model and speech steps?
 
 ---
 
